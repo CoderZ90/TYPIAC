@@ -67,3 +67,5 @@ The smoke test launches the release executable in dry-run mode, exercises real T
 - Local TLS certificate/key stored in ignored `certs/`; web assets embedded in the executable.
 
 Actual latency, CPU use, Android sensor behavior, and game compatibility need testing on your hardware. The displayed latency measures message round trips, not the full sensor-to-game response.
+
+**Disclaimer: Yep AI was used in making of this project. its an experimental project i made for fun :D haha**

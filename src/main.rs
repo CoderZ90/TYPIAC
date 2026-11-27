@@ -1,4 +1,6 @@
 mod input;
+mod network;
+mod steering;
 
 use axum::{
     Router,
@@ -13,7 +15,7 @@ use axum::{
 use axum_server::tls_rustls::RustlsConfig;
 use serde::Deserialize;
 use std::{
-    net::{SocketAddr, UdpSocket},
+    net::SocketAddr,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -29,6 +31,26 @@ struct App {
 struct Pair {
     token: String,
 }
+
+fn pairing_code(path: &std::path::Path) -> std::io::Result<String> {
+    match std::fs::read_to_string(path) {
+        Ok(value) => {
+            let code = value.trim();
+            if code.len() != 8 || !code.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(std::io::Error::other(
+                    "Invalid saved pairing code. It must contain eight digits.",
+                ));
+            }
+            Ok(code.to_owned())
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let code = format!("{:08}", rand::random_range(0..100_000_000_u32));
+            std::fs::write(path, &code)?;
+            Ok(code)
+        }
+        Err(error) => Err(error),
+    }
+}
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Controls {
@@ -39,13 +61,13 @@ struct Controls {
 }
 
 impl Controls {
-    fn keys(&self) -> [bool; 4] {
+    fn keys(&self, steering_on: bool) -> [bool; 4] {
         if !self.armed || !self.steer.is_finite() {
             return [false; 4];
         }
         [
-            self.steer < -0.18,
-            self.steer > 0.18,
+            steering_on && self.steer < 0.0,
+            steering_on && self.steer > 0.0,
             self.gas && !self.brake,
             self.brake,
         ]
@@ -86,7 +108,7 @@ async fn connection_status(State(app): State<App>, Query(pair): Query<Pair>) -> 
     let (status, message) = if pair.token != app.token {
         (
             StatusCode::UNAUTHORIZED,
-            "This pairing link has expired. Open the full link from the current PC server window.",
+            "Pairing code does not match. Enter the eight-digit code shown on your PC.",
         )
     } else if app.occupied.load(std::sync::atomic::Ordering::SeqCst) {
         (
@@ -115,7 +137,12 @@ async fn session(mut socket: WebSocket, app: App) {
         "Phone connected. Input follows the foreground window. F8 on the PC stops the server."
     );
     let mut last = Instant::now();
-    let mut tick = tokio::time::interval(Duration::from_millis(25));
+    let started = Instant::now();
+    let mut pulse = steering::SteeringPulse::default();
+    let mut current = Controls::default();
+    let mut interrupted = false;
+    let mut tick = tokio::time::interval(Duration::from_millis(8));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let reason = loop {
         tokio::select! {
             message = socket.recv() => {
@@ -123,16 +150,30 @@ async fn session(mut socket: WebSocket, app: App) {
                     Some(Ok(Message::Text(text))) => {
                         let Ok(controls) = serde_json::from_str::<Controls>(&text) else { break "Invalid control message. Reload the phone page."; };
                         if !controls.steer.is_finite() || controls.steer.abs() > 1.0 { break "Invalid steering value."; }
+                        // A delayed packet must not resume held keys after a stall.
+                        if last.elapsed() > Duration::from_millis(300) { interrupted = true; }
                         last = Instant::now();
-                        if let Err(error) = guard.keyboard.apply(controls.keys()) { eprintln!("Input failed: {error}"); break "Windows rejected keyboard input. Check the PC window for details."; }
-                        if !matches!(tokio::time::timeout(Duration::from_millis(100), socket.send(Message::Text("ok".into()))).await, Ok(Ok(()))) { break "Connection stalled. Reconnect to continue."; }
+                        current = controls;
+                        if !current.armed { interrupted = false; }
+                        if interrupted { current = Controls::default(); }
+                        let active = pulse.active(if current.armed { current.steer } else { 0.0 }, started.elapsed());
+                        if let Err(error) = guard.keyboard.apply(current.keys(active)) { eprintln!("Input failed: {error}"); break "Windows rejected keyboard input. Check the PC window for details."; }
+                        let reply = if interrupted { "paused" } else { "ok" };
+                        if !matches!(tokio::time::timeout(Duration::from_millis(100), socket.send(Message::Text(reply.into()))).await, Ok(Ok(()))) { break "Connection stalled. Reconnect to continue."; }
                     }
                     Some(Ok(Message::Ping(_))) | Some(Ok(Message::Pong(_))) => {},
                     _ => break "Phone connection closed.",
                 }
             }
             _ = tick.tick() => {
-                if last.elapsed() > Duration::from_millis(300) { break "No controls received for 300 ms. Check Wi-Fi and keep the phone page visible."; }
+                if last.elapsed() > Duration::from_secs(10) { break "Connection idle for 10 seconds. Reconnect to continue."; }
+                if last.elapsed() > Duration::from_millis(300) && !interrupted {
+                    interrupted = true;
+                    current = Controls::default();
+                    println!("Wi-Fi paused; keys released. Waiting for phone to disarm before resuming.");
+                }
+                let active = pulse.active(if current.armed { current.steer } else { 0.0 }, started.elapsed());
+                if let Err(error) = guard.keyboard.apply(current.keys(active)) { eprintln!("Input failed: {error}"); break "Windows rejected keyboard input. Check the PC window for details."; }
             }
         }
     };
@@ -166,30 +207,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--help") {
         println!(
-            "phone-wheel [--dry-run] [--arrows]\nDefault: A/D steering, W gas, S brake. --arrows uses arrow keys.\nPort: 8443 HTTPS. Ctrl+C or F8 stops the server."
+            "phone-wheel [--dry-run] [--arrows] [--show-link]\nDefault: A/D steering, W gas, S brake. --arrows uses arrow keys.\n--show-link detects current addresses without starting a second server.\nPort: 8443 HTTPS. Ctrl+C or F8 stops the server."
         );
         return Ok(());
     }
     for arg in &args {
-        if arg != "--dry-run" && arg != "--arrows" {
+        if arg != "--dry-run" && arg != "--arrows" && arg != "--show-link" {
             return Err(format!("Unknown option: {arg}").into());
         }
     }
-    let ip = (|| -> std::io::Result<_> {
-        let socket = UdpSocket::bind("0.0.0.0:0")?;
-        socket.connect("192.0.2.1:80")?;
-        Ok(socket.local_addr()?.ip().to_string())
-    })()
-    .unwrap_or_else(|_| "127.0.0.1".into());
+    let addresses = network::addresses()?;
     std::fs::create_dir_all("certs")?;
+    if args.iter().any(|a| a == "--show-link") {
+        let token = pairing_code(std::path::Path::new("certs/pairing-code.txt"))?;
+        let text = network::connection_text(&addresses, &token);
+        std::fs::write("Current Phone Link.txt", &text)?;
+        println!("{text}");
+        return Ok(());
+    }
     if !std::path::Path::new("certs/cert.pem").exists()
         || !std::path::Path::new("certs/key.pem").exists()
     {
-        let key = rcgen::generate_simple_self_signed(vec![
-            "localhost".into(),
-            ip.clone(),
-            "127.0.0.1".into(),
-        ])?;
+        let mut names = vec!["localhost".into(), "127.0.0.1".into()];
+        names.extend(addresses.iter().map(ToString::to_string));
+        let key = rcgen::generate_simple_self_signed(names)?;
         std::fs::write("certs/key.pem", key.signing_key.serialize_pem())?;
         std::fs::write("certs/cert.pem", key.cert.pem())?;
     }
@@ -201,16 +242,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok(listener) => listener,
         Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
             eprintln!(
-                "Phone Wheel is already running, or another app is using port 8443.\nUse the link in the existing Phone Wheel window.\nTo restart, press F8, then open Test Phone.cmd again."
+                "Phone Wheel is already running, or another app is using port 8443.\nOpen Show Phone Link.cmd to detect the current phone address.\nTo restart, press F8, then open Test Phone.cmd again."
             );
             std::process::exit(1);
         }
         Err(error) => return Err(error.into()),
     };
     let server = axum_server::from_tcp_rustls(listener, config)?;
-    let token: String = (0..16)
-        .map(|_| format!("{:02x}", rand::random::<u8>()))
-        .collect();
+    let token = pairing_code(std::path::Path::new("certs/pairing-code.txt"))?;
     let app = App {
         token: token.clone(),
         occupied: Default::default(),
@@ -225,9 +264,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "KEYBOARD MODE"
         }
     );
-    println!(
-        "On your Android phone, open:\nhttps://{ip}:8443/#{token}\n\nSame Wi-Fi required. Accept this local server's self-signed certificate warning.\nIf this is a VPN/virtual adapter IP, use the Wi-Fi IPv4 from ipconfig instead.\nKeep this window open. Ctrl+C or F8 stops the server.\n"
-    );
+    let text = network::connection_text(&addresses, &token);
+    std::fs::write("Current Phone Link.txt", &text)?;
+    println!("{text}\nKeep this window open. Ctrl+C or F8 stops the server.\n");
+    tokio::spawn(async move {
+        let mut previous = addresses;
+        let mut timer = tokio::time::interval(Duration::from_secs(3));
+        loop {
+            timer.tick().await;
+            // Enumeration may block briefly; keep it off the steering executor.
+            match tokio::task::spawn_blocking(network::addresses).await {
+                Ok(Ok(current)) if current != previous => {
+                    let text = network::connection_text(&current, &token);
+                    println!("Network changed.\n{text}");
+                    if let Err(error) = std::fs::write("Current Phone Link.txt", text) {
+                        eprintln!("Could not update connection file: {error}");
+                    }
+                    previous = current;
+                }
+                Ok(Err(error)) => eprintln!("Network detection failed: {error}"),
+                _ => {}
+            }
+        }
+    });
     let router = Router::new()
         .route(
             "/",
@@ -247,6 +306,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         ("cache-control", "no-store"),
                     ],
                     include_str!("../web/controller.js"),
+                )
+            }),
+        )
+        .route(
+            "/wheel-filter.js",
+            get(|| async {
+                (
+                    [
+                        ("content-type", "text/javascript; charset=utf-8"),
+                        ("cache-control", "no-store"),
+                    ],
+                    include_str!("../web/wheel-filter.js"),
+                )
+            }),
+        )
+        .route(
+            "/style.css",
+            get(|| async {
+                (
+                    [
+                        ("content-type", "text/css; charset=utf-8"),
+                        ("cache-control", "no-store"),
+                    ],
+                    include_str!("../web/style.css"),
                 )
             }),
         )
@@ -277,7 +360,7 @@ mod tests {
     use super::*;
     #[test]
     fn neutral_and_disarmed_release_everything() {
-        assert_eq!(Controls::default().keys(), [false; 4]);
+        assert_eq!(Controls::default().keys(true), [false; 4]);
         assert_eq!(
             Controls {
                 steer: -1.,
@@ -285,20 +368,20 @@ mod tests {
                 brake: true,
                 armed: false
             }
-            .keys(),
+            .keys(true),
             [false; 4]
         );
     }
     #[test]
-    fn deadzone_and_brake_priority() {
+    fn neutral_and_brake_priority() {
         assert_eq!(
             Controls {
-                steer: 0.1,
+                steer: 0.0,
                 gas: true,
                 brake: true,
                 armed: true
             }
-            .keys(),
+            .keys(true),
             [false, false, false, true]
         );
         assert_eq!(
@@ -308,7 +391,7 @@ mod tests {
                 brake: false,
                 armed: true
             }
-            .keys(),
+            .keys(true),
             [true, false, true, false]
         );
         assert_eq!(
@@ -318,7 +401,7 @@ mod tests {
                 brake: false,
                 armed: true
             }
-            .keys(),
+            .keys(true),
             [false, true, false, false]
         );
     }
@@ -331,7 +414,7 @@ mod tests {
                 brake: false,
                 armed: true
             }
-            .keys(),
+            .keys(true),
             [false; 4]
         );
     }

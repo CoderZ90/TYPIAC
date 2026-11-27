@@ -45,9 +45,17 @@ def wait_for(predicate):
     raise AssertionError('Timed out; receiver output:\n' + ''.join(lines))
 
 try:
-    wait_for(lambda: re.search(r'https://[^\s]+/#([0-9a-f]+)', ''.join(lines)))
-    token = re.search(r'https://[^\s]+/#([0-9a-f]+)', ''.join(lines))[1]
-    for path in ['/', '/controller.js']:
+    wait_for(lambda: re.search(r'Pairing code: (\d{8})', ''.join(lines)))
+    token = re.search(r'Pairing code: (\d{8})', ''.join(lines))[1]
+    original_code = token
+    assert '/#' not in ''.join(lines), 'simple URL must have no random suffix'
+    show = subprocess.run([str(ROOT / 'target/release/phone-wheel.exe'), '--show-link'], cwd=ROOT,
+                          capture_output=True, text=True, timeout=5)
+    assert show.returncode == 0, show.stderr
+    assert f'Pairing code: {token}' in show.stdout
+    assert 'CURRENT CONNECTION' in show.stdout
+    assert (ROOT / 'Current Phone Link.txt').read_text() == show.stdout.strip() + '\n'
+    for path in ['/', '/controller.js', '/wheel-filter.js', '/style.css']:
         with urllib.request.urlopen(f'https://127.0.0.1:8443{path}', context=context) as response:
             assert response.headers['Cache-Control'] == 'no-store', 'phone must receive updated controls'
     try:
@@ -55,7 +63,7 @@ try:
         raise AssertionError('expired link should be rejected')
     except urllib.error.HTTPError as error:
         assert error.code == 401
-        assert b'expired' in error.read()
+        assert b'Pairing code does not match' in error.read()
     duplicate = subprocess.run([str(ROOT / 'target/release/phone-wheel.exe'), '--dry-run'], cwd=ROOT,
                                capture_output=True, text=True, timeout=5)
     assert duplicate.returncode != 0
@@ -68,7 +76,17 @@ try:
     assert b'ok' in first.recv(1024)
     wait_for(lambda: 'LEFT down' in ''.join(lines) and 'GAS down' in ''.join(lines))
     wait_for(lambda: 'LEFT up' in ''.join(lines) and 'GAS up' in ''.join(lines))
+    # Keep the same socket after a Wi-Fi-sized gap, but reject stale armed input.
+    before_resume = len(lines)
+    send(first, dict(steer=-1, gas=True, brake=False, armed=True))
+    assert b'paused' in first.recv(1024)
+    time.sleep(.04)
+    assert 'LEFT down' not in ''.join(lines[before_resume:])
+    send(first, dict(steer=0, gas=False, brake=False, armed=False)); assert b'ok' in first.recv(1024)
+    send(first, dict(steer=-1, gas=False, brake=False, armed=True)); assert b'ok' in first.recv(1024)
+    wait_for(lambda: 'LEFT down' in ''.join(lines[before_resume:]))
     first.close()
+    wait_for(lambda: 'Phone disconnected' in ''.join(lines[before_resume:]))
     third, status = connect(token); assert b'101' in status
     send(third, dict(steer=1, gas=True, brake=True, armed=True)); third.recv(1024)
     wait_for(lambda: 'RIGHT down' in ''.join(lines) and 'BRAKE down' in ''.join(lines))
@@ -78,7 +96,15 @@ try:
     time.sleep(.15); third.close()
     fourth, status = connect(token); assert b'101' in status
     send(fourth, {'invalid': True}); time.sleep(.15); fourth.close()
-    fifth, status = connect(token); assert b'101' in status; fifth.close()
+    fifth, status = connect(token); assert b'101' in status
+    begin = len(lines)
+    for _ in range(35):
+        send(fifth, dict(steer=.25, gas=False, brake=False, armed=True)); fifth.recv(1024)
+        time.sleep(.016)
+    partial = ''.join(lines[begin:])
+    assert partial.count('RIGHT down') >= 3 and partial.count('RIGHT up') >= 3, 'partial tilt must pulse rather than hold'
+    send(fifth, dict(steer=0, gas=False, brake=False, armed=False)); fifth.recv(1024)
+    fifth.close()
     print('PASS: TLS, authentication, exclusive controller, commands, watchdog release, stop, invalid input, reconnect.')
 finally:
     process.terminate()
@@ -90,8 +116,9 @@ process = subprocess.Popen([str(ROOT / 'target/release/phone-wheel.exe')], cwd=R
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 threading.Thread(target=lambda: [lines.append(line) for line in process.stdout], daemon=True).start()
 try:
-    wait_for(lambda: re.search(r'https://[^\s]+/#([0-9a-f]+)', ''.join(lines)))
-    token = re.search(r'https://[^\s]+/#([0-9a-f]+)', ''.join(lines))[1]
+    wait_for(lambda: re.search(r'Pairing code: (\d{8})', ''.join(lines)))
+    token = re.search(r'Pairing code: (\d{8})', ''.join(lines))[1]
+    assert token == original_code, 'pairing code must survive restarts and mode changes'
     with urllib.request.urlopen(f'https://127.0.0.1:8443/connection-status?token={token}', context=context) as response:
         assert response.read() == b'Driving mode'
     driving, status = connect(token); assert b'101' in status

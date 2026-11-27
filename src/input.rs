@@ -3,6 +3,7 @@ pub struct Keyboard {
     dry_run: bool,
     arrows: bool,
 }
+
 impl Keyboard {
     pub fn new(dry_run: bool, arrows: bool) -> Self {
         Self {
@@ -12,23 +13,27 @@ impl Keyboard {
         }
     }
     pub fn apply(&mut self, desired: [bool; 4]) -> std::io::Result<()> {
-        for (i, &down) in desired.iter().enumerate() {
-            if down != self.held[i] {
-                if self.dry_run {
-                    println!(
-                        "{} {}",
-                        ["LEFT", "RIGHT", "GAS", "BRAKE"][i],
-                        if down { "down" } else { "up" }
-                    );
-                } else {
-                    send(i, down, self.arrows)?;
+        // Release the previous direction before pressing its opposite.
+        for releasing in [true, false] {
+            for (i, &down) in desired.iter().enumerate() {
+                if down != self.held[i] && releasing != down {
+                    if self.dry_run {
+                        println!(
+                            "{} {}",
+                            ["LEFT", "RIGHT", "GAS", "BRAKE"][i],
+                            if down { "down" } else { "up" }
+                        );
+                    } else {
+                        send(i, down, self.arrows)?;
+                    }
+                    self.held[i] = down;
                 }
-                self.held[i] = down;
             }
         }
         Ok(())
     }
 }
+
 impl Drop for Keyboard {
     fn drop(&mut self) {
         for i in 0..4 {

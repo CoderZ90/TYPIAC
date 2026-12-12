@@ -1,9 +1,66 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#111512"><title>Phone Wheel · Cockpit</title><link rel="stylesheet" href="/style.css"></head><body>
-<header><div class="brand"><div class="brand-icon" aria-hidden="true">↗</div><div><h1>Phone Wheel</h1><p>Your pocket cockpit</p></div></div><span class="badge" id="connection">Offline</span></header>
-<section class="session"><div class="connection-row"><span class="eyebrow">Session / local connection</span><span id="latency">— ms</span></div><div id="status" role="status">Enter your PC code below, then connect and calibrate.</div></section>
-<nav class="toolbar" aria-label="Driving controls"><button id="connect">01 · Connect</button><button id="calibrate" disabled>02 · Calibrate</button><button id="drive" disabled>03 · Drive</button><button id="stop">■ Stop</button></nav>
-<main class="dashboard"><button id="brake" class="pedal" disabled><small>LEFT THUMB</small><strong>BRAKE</strong><span>Hold to slow</span></button><section class="wheel-panel" aria-label="Steering feedback"><span class="eyebrow" id="drive-state">Standby</span><div class="wheel-wrap"><svg id="wheel" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="82" fill="none" stroke="#414c3b" stroke-width="16"/><circle cx="100" cy="100" r="82" fill="none" stroke="#a4b593" stroke-width="2"/><path d="M100 18v23" stroke="#c8f76b" stroke-width="7" stroke-linecap="round"/><path d="M21 110l44 4m70 0l44-4M100 139v41" stroke="#65765b" stroke-width="13" stroke-linecap="round"/><circle cx="100" cy="100" r="42" fill="#192019" stroke="#3a4732" stroke-width="2"/></svg><div class="hub"><strong id="angle">0°</strong><small>STEERING</small></div></div><div id="reading">NEUTRAL · 0%</div><div class="meter" aria-hidden="true"><div id="strength-bar"></div></div><div class="telemetry"><span>OUTPUT</span><span id="strength">0%</span></div></section><button id="gas" class="pedal" disabled><small>RIGHT THUMB</small><strong>GAS</strong><span>Hold to accelerate</span></button></main>
-<details id="setup"><summary>Connection &amp; steering feel</summary><div class="settings-body"><div><div class="pair-row"><label for="pairing">PC pairing code</label><input id="pairing" type="password" inputmode="numeric" maxlength="8" placeholder="8 digits" autocomplete="off"></div><p class="hint">Saved on this phone. Keep the PC receiver running.</p><label class="reverse"><input id="invert" type="checkbox"> Reverse steering direction</label></div><div><label class="setting" for="range">Full steering at <output id="range-value">45°</output></label><input id="range" type="range" min="30" max="90" step="5" value="45"><label class="setting" for="deadzone">Center dead zone <output id="deadzone-value">3°</output></label><input id="deadzone" type="range" min="1" max="6" step="0.5" value="3"><p class="hint">Lower range = quicker turns. Increase the dead zone if your hands drift at center. Changes pause driving.</p></div></div></details>
-<footer><span id="sensor">Waiting for motion sensor</span><span>Landscape · screen facing you · F8 exits on PC</span></footer>
-<script src="/wheel-filter.js"></script><script src="/controller.js"></script></body></html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#141318">
+    <title>Phone Wheel</title>
+    <link rel="stylesheet" href="/style.css">
+    <script defer src="/wheel-filter.js"></script>
+    <script defer src="/controller.js"></script>
+</head>
+<body>
+    <header class="app-bar">
+        <h1>Phone Wheel</h1>
+        <div class="connection-info">
+            <span id="latency">— ms</span>
+            <span id="connection">Offline</span>
+        </div>
+    </header>
+    <main>
+        <section class="session" aria-label="Driving session">
+            <p id="status" role="status">Enter your PC code below, then connect and calibrate.</p>
+            <div class="toolbar">
+                <button id="connect">Connect</button>
+                <button id="calibrate" disabled>Calibrate</button>
+                <button id="drive" disabled>Drive</button>
+                <button id="stop">Stop</button>
+            </div>
+        </section>
+        <div class="dashboard">
+            <button id="brake" class="pedal" disabled><strong>Brake</strong><span>Hold to slow</span></button>
+            <section class="wheel-panel" aria-label="Steering feedback">
+                <span id="drive-state">Standby</span>
+                <div class="wheel-wrap">
+                    <div id="wheel" aria-hidden="true"><span></span></div>
+                    <div class="hub"><strong id="angle">0°</strong></div>
+                </div>
+                <div id="reading">NEUTRAL · 0%</div>
+                <div class="meter" aria-hidden="true"><div id="strength-bar"></div></div>
+                <div class="telemetry"><span>Steering output</span><span id="strength">0%</span></div>
+            </section>
+            <button id="gas" class="pedal" disabled><strong>Gas</strong><span>Hold to accelerate</span></button>
+        </div>
+        <details id="setup">
+            <summary>Connection &amp; steering feel</summary>
+            <div class="settings-body">
+                <div>
+                    <label class="pair-row" for="pairing">PC pairing code
+                        <input id="pairing" type="password" inputmode="numeric" maxlength="8" placeholder="8 digits" autocomplete="off">
+                    </label>
+                    <label class="reverse"><input id="invert" type="checkbox"> Reverse steering direction</label>
+                </div>
+                <div>
+                    <label class="setting" for="range">Full steering at <output id="range-value">45°</output></label>
+                    <input id="range" type="range" min="30" max="90" step="5" value="45">
+                    <label class="setting" for="deadzone">Center dead zone <output id="deadzone-value">3°</output></label>
+                    <input id="deadzone" type="range" min="1" max="6" step="0.5" value="3">
+                    <p class="hint">A larger range gives finer control. Changes pause driving.</p>
+                </div>
+            </div>
+        </details>
+    </main>
+    <footer><span id="sensor">Waiting for motion sensor</span><span>Landscape · screen facing you · F8 exits on PC</span></footer>
+</body>
+</html>

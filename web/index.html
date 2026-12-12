@@ -1,66 +1,117 @@
 <!doctype html>
 <html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="referrer" content="no-referrer">
-    <meta name="theme-color" content="#141318">
-    <title>Phone Wheel</title>
-    <link rel="stylesheet" href="/style.css">
-    <script defer src="/wheel-filter.js"></script>
-    <script defer src="/controller.js"></script>
-</head>
-<body>
-    <header class="app-bar">
-        <h1>Phone Wheel</h1>
-        <div class="connection-info">
-            <span id="latency">— ms</span>
-            <span id="connection">Offline</span>
-        </div>
-    </header>
-    <main>
-        <section class="session" aria-label="Driving session">
-            <p id="status" role="status">Enter your PC code below, then connect and calibrate.</p>
-            <div class="toolbar">
-                <button id="connect">Connect</button>
-                <button id="calibrate" disabled>Calibrate</button>
-                <button id="drive" disabled>Drive</button>
-                <button id="stop">Stop</button>
+    <head>
+        <meta charset="utf-8" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover"
+        />
+        <meta name="referrer" content="no-referrer" />
+        <meta name="theme-color" content="#141318" />
+        <title>Phone Wheel</title>
+        <link rel="stylesheet" href="/style.css" />
+        <script defer src="/wheel-filter.js"></script>
+        <script defer src="/controller.js"></script>
+    </head>
+    <body>
+        <header class="app-bar">
+            <h1>Phone Wheel</h1>
+            <div class="connection-info">
+                <span id="latency">— ms</span>
+                <span id="connection">Offline</span>
             </div>
-        </section>
-        <div class="dashboard">
-            <button id="brake" class="pedal" disabled><strong>Brake</strong><span>Hold to slow</span></button>
-            <section class="wheel-panel" aria-label="Steering feedback">
-                <span id="drive-state">Standby</span>
-                <div class="wheel-wrap">
-                    <div id="wheel" aria-hidden="true"><span></span></div>
-                    <div class="hub"><strong id="angle">0°</strong></div>
+        </header>
+        <main>
+            <section class="session" aria-label="Driving session">
+                <p id="status" role="status">
+                    Enter your PC code below, then connect and calibrate.
+                </p>
+                <div class="toolbar">
+                    <button id="connect">Connect</button>
+                    <button id="calibrate" disabled>Calibrate</button>
+                    <button id="drive" disabled>Drive</button>
+                    <button id="stop">Stop</button>
                 </div>
-                <div id="reading">NEUTRAL · 0%</div>
-                <div class="meter" aria-hidden="true"><div id="strength-bar"></div></div>
-                <div class="telemetry"><span>Steering output</span><span id="strength">0%</span></div>
             </section>
-            <button id="gas" class="pedal" disabled><strong>Gas</strong><span>Hold to accelerate</span></button>
-        </div>
-        <details id="setup">
-            <summary>Connection &amp; steering feel</summary>
-            <div class="settings-body">
-                <div>
-                    <label class="pair-row" for="pairing">PC pairing code
-                        <input id="pairing" type="password" inputmode="numeric" maxlength="8" placeholder="8 digits" autocomplete="off">
-                    </label>
-                    <label class="reverse"><input id="invert" type="checkbox"> Reverse steering direction</label>
-                </div>
-                <div>
-                    <label class="setting" for="range">Full steering at <output id="range-value">45°</output></label>
-                    <input id="range" type="range" min="30" max="90" step="5" value="45">
-                    <label class="setting" for="deadzone">Center dead zone <output id="deadzone-value">3°</output></label>
-                    <input id="deadzone" type="range" min="1" max="6" step="0.5" value="3">
-                    <p class="hint">A larger range gives finer control. Changes pause driving.</p>
-                </div>
+            <div class="dashboard">
+                <button id="brake" class="pedal" disabled>
+                    <strong>Brake</strong><span>Hold to slow</span>
+                </button>
+                <section class="wheel-panel" aria-label="Steering feedback">
+                    <span id="drive-state">Standby</span>
+                    <div class="wheel-wrap">
+                        <div id="wheel" aria-hidden="true"><span></span></div>
+                        <div class="hub"><strong id="angle">0°</strong></div>
+                    </div>
+                    <div id="reading">NEUTRAL · 0%</div>
+                    <div class="meter" aria-hidden="true">
+                        <div id="strength-bar"></div>
+                    </div>
+                    <div class="telemetry">
+                        <span>Steering output</span
+                        ><span id="strength">0%</span>
+                    </div>
+                </section>
+                <button id="gas" class="pedal" disabled>
+                    <strong>Gas</strong><span>Hold to accelerate</span>
+                </button>
             </div>
-        </details>
-    </main>
-    <footer><span id="sensor">Waiting for motion sensor</span><span>Landscape · screen facing you · F8 exits on PC</span></footer>
-</body>
+            <details id="setup">
+                <summary>Connection &amp; steering feel</summary>
+                <div class="settings-body">
+                    <div>
+                        <label class="pair-row" for="pairing"
+                            >PC pairing code
+                            <input
+                                id="pairing"
+                                type="password"
+                                inputmode="numeric"
+                                maxlength="8"
+                                placeholder="8 digits"
+                                autocomplete="off"
+                            />
+                        </label>
+                        <label class="reverse"
+                            ><input id="invert" type="checkbox" /> Reverse
+                            steering direction</label
+                        >
+                    </div>
+                    <div>
+                        <label class="setting" for="range"
+                            >Full steering at
+                            <output id="range-value">45°</output></label
+                        >
+                        <input
+                            id="range"
+                            type="range"
+                            min="30"
+                            max="90"
+                            step="5"
+                            value="45"
+                        />
+                        <label class="setting" for="deadzone"
+                            >Center dead zone
+                            <output id="deadzone-value">3°</output></label
+                        >
+                        <input
+                            id="deadzone"
+                            type="range"
+                            min="1"
+                            max="6"
+                            step="0.5"
+                            value="3"
+                        />
+                        <p class="hint">
+                            A larger range gives finer control. Changes pause
+                            driving.
+                        </p>
+                    </div>
+                </div>
+            </details>
+        </main>
+        <footer>
+            <span id="sensor">Waiting for motion sensor</span
+            ><span>Landscape · screen facing you · F8 exits on PC</span>
+        </footer>
+    </body>
 </html>

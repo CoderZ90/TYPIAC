@@ -1,4 +1,4 @@
-"use strict";
+'use strict';
 globalThis.WheelFilter = class WheelFilter {
     constructor() {
         this.reset();

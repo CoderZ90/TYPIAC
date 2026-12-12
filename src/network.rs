@@ -20,8 +20,6 @@ fn order(mut candidates: Vec<Candidate>) -> Vec<Ipv4Addr> {
     result
 }
 
-/// Enumerate adapters locally; no DNS, internet connection, or routing probe.
-/// Active Wi-Fi takes priority over Ethernet and VPN default routes.
 #[cfg(windows)]
 pub fn addresses() -> io::Result<Vec<Ipv4Addr>> {
     use windows_sys::Win32::{
@@ -30,7 +28,6 @@ pub fn addresses() -> io::Result<Vec<Ipv4Addr>> {
     };
     let mut bytes = 15_000_u32;
     for _ in 0..3 {
-        // A typed allocation provides the alignment required by Windows.
         let count = (bytes as usize).div_ceil(std::mem::size_of::<IP_ADAPTER_ADDRESSES_LH>());
         let mut buffer = vec![IP_ADAPTER_ADDRESSES_LH::default(); count];
         let result = unsafe {
@@ -47,17 +44,15 @@ pub fn addresses() -> io::Result<Vec<Ipv4Addr>> {
         };
         if result == 111 {
             continue;
-        } // ERROR_BUFFER_OVERFLOW: adapter list changed.
+        }
         if result == 232 {
             return Ok(Vec::new());
-        } // ERROR_NO_DATA.
+        }
         if result != 0 {
             return Err(io::Error::from_raw_os_error(result as i32));
         }
         let mut candidates = Vec::new();
         let mut next = buffer.as_mut_ptr();
-        // Windows returns a linked list whose nodes and address buffers remain
-        // valid until this backing allocation is dropped. Do not resize it here.
         unsafe {
             while let Some(adapter) = next.as_ref() {
                 if adapter.OperStatus == IfOperStatusUp

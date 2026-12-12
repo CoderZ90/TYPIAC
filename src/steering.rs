@@ -1,7 +1,5 @@
 use std::time::Duration;
 
-/// Approximate analog strength with a variable key-down fraction. Full tilt is
-/// a continuous hold. Timing is independent of the phone's message frequency.
 #[derive(Default)]
 pub struct SteeringPulse {
     direction: i8,

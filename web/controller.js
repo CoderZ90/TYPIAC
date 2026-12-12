@@ -25,7 +25,6 @@ try {
     if (Number.isFinite(settings.range)) steeringRange = Math.max(30, Math.min(90, settings.range));
     if (Number.isFinite(settings.deadzone)) deadZone = Math.max(1, Math.min(6, settings.deadzone));
 } catch {
-    /* storage may be blocked */
 }
 $("setup").open = !$("pairing").value;
 $("range").value = steeringRange; $("deadzone").value = deadZone;
@@ -71,10 +70,7 @@ function send(force = false) {
 }
 function readTilt(x, y, source) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    // Keep one coordinate source per connection so fallback cannot jump the wheel.
     if (sensorSource && sensorSource !== source) {
-        // Prefer the phone/browser's fused orientation before calibration, then
-        // lock the source so it cannot change underneath an active steering wheel.
         if (source !== "Orientation" || center !== null) return;
         angleFilter.reset();
         calibrationSamples = [];
@@ -99,7 +95,6 @@ function readTilt(x, y, source) {
     $("sensor").textContent = `${source} sensor ready`;
     if (center === null) return;
     const delta = ((((smoothAngle - center + 540) % 360) + 360) % 360) - 180;
-    // Separate measured angle from output strength; let the player tune travel.
     const magnitude = Math.pow(
         Math.max(0, Math.min(1, (Math.abs(delta) - deadZone) / (steeringRange - deadZone))),
         1.1,
@@ -120,14 +115,11 @@ function readTilt(x, y, source) {
 window.addEventListener("devicemotion", (event) => {
     const g = event.accelerationIncludingGravity;
     const a = event.acceleration;
-    // Remove linear acceleration when supplied, so moving the phone sideways
-    // does not look as much like rotating the wheel.
     const linear =
         a && Number.isFinite(a.x) && Number.isFinite(a.y) ? a : { x: 0, y: 0 };
     if (g && Number.isFinite(g.x) && Number.isFinite(g.y))
         readTilt((g.x - linear.x) / 9.81, (g.y - linear.y) / 9.81, "Motion");
 });
-// Some phones expose orientation but not usable accelerationIncludingGravity.
 window.addEventListener("deviceorientation", (event) => {
     if (!Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
     const beta = (event.beta * Math.PI) / 180,
@@ -212,7 +204,6 @@ async function connect(automatic = false) {
         try {
             localStorage.setItem("phone-wheel-pairing", token);
         } catch {
-            /* connection still works without storage */
         }
         let failure = "";
         socket = new WebSocket(
@@ -223,8 +214,6 @@ async function connect(automatic = false) {
             $("connection").textContent = "Connected";
             $("setup").open = false;
             awaitingAck = false;
-            // Calibration must remain clickable even when sensors are unavailable:
-            // its handler explains the problem instead of leaving a disabled dead end.
             $("calibrate").disabled = false;
             say(
                 `${mode} connected. Hold your phone upright in landscape and tap Calibrate.`,
@@ -269,7 +258,6 @@ async function connect(automatic = false) {
         try {
             wakeLock = await navigator.wakeLock?.request("screen");
         } catch {
-            /* screen wake lock is optional */
         }
     } catch (error) {
         connecting = false;

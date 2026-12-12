@@ -150,7 +150,6 @@ async fn session(mut socket: WebSocket, app: App) {
                     Some(Ok(Message::Text(text))) => {
                         let Ok(controls) = serde_json::from_str::<Controls>(&text) else { break "Invalid control message. Reload the phone page."; };
                         if !controls.steer.is_finite() || controls.steer.abs() > 1.0 { break "Invalid steering value."; }
-                        // A delayed packet must not resume held keys after a stall.
                         if last.elapsed() > Duration::from_millis(300) { interrupted = true; }
                         last = Instant::now();
                         current = controls;
@@ -177,7 +176,6 @@ async fn session(mut socket: WebSocket, app: App) {
             }
         }
     };
-    // Release keys before waiting for any network close handshake.
     drop(guard);
     println!("Phone disconnected; controls released. {reason}");
     let _ = tokio::time::timeout(
@@ -235,8 +233,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::fs::write("certs/cert.pem", key.cert.pem())?;
     }
     let config = RustlsConfig::from_pem_file("certs/cert.pem", "certs/key.pem").await?;
-    // Reserve the port before displaying a pairing link. A second instance must
-    // never advertise a token that the running receiver cannot accept.
     let address = SocketAddr::from(([0, 0, 0, 0], 8443));
     let listener = match std::net::TcpListener::bind(address) {
         Ok(listener) => listener,
@@ -272,7 +268,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut timer = tokio::time::interval(Duration::from_secs(3));
         loop {
             timer.tick().await;
-            // Enumeration may block briefly; keep it off the steering executor.
             match tokio::task::spawn_blocking(network::addresses).await {
                 Ok(Ok(current)) if current != previous => {
                     let text = network::connection_text(&current, &token);
@@ -338,7 +333,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_state(app);
     let handle = axum_server::Handle::new();
     let stop = handle.clone();
-    // Shared drop guards release keys when sessions are cancelled on shutdown.
     tokio::spawn(async move {
         loop {
             tokio::select! {

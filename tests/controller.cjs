@@ -46,7 +46,6 @@ vm.runInContext(fs.readFileSync('web/controller.js', 'utf8'), context);
   Socket.last.onmessage(); element('drive').onclick(); Socket.last.onmessage();
   listeners.blur(); assert.equal(Socket.last.messages.at(-1).armed, false, 'blur disarms');
   listeners.orientationchange(); assert.equal(element('drive').disabled, true);
-  // Disconnect with an outstanding packet, then retry after its deadline.
   Socket.last.close(); now += 1000;
   await element('connect').onclick();
   Socket.last.readyState = 0; timer();
@@ -65,7 +64,6 @@ vm.runInContext(fs.readFileSync('web/controller.js', 'utf8'), context);
   assert.match(element('sensor').textContent, /Orientation/, 'source cannot change after calibration');
   now += 600; timer(); click('calibrate');
   assert.equal(element('drive').disabled, true, 'stale calibration must disable Drive');
-  // Reconnect with motion data and compare both directions over a range of angles.
   Socket.last.close(); await click('connect'); Socket.last.onopen(); Socket.last.onmessage();
   listeners.devicemotion({accelerationIncludingGravity: {x: 0, y: 9.81}}); click('calibrate'); Socket.last.onmessage();
   for (const sign of [-1, 1]) {
@@ -87,7 +85,6 @@ vm.runInContext(fs.readFileSync('web/controller.js', 'utf8'), context);
   assert.match(element('reading').textContent, /100%/);
   Socket.last.close(); await click('connect'); Socket.last.onopen(); Socket.last.onmessage();
   listeners.devicemotion({accelerationIncludingGravity: {x: 0, y: 9.81}});
-  // A sideways translation with matching linear acceleration must not steer.
   click('calibrate'); Socket.last.onmessage();
   for (let i = 0; i < 20; i++) { now += 16; listeners.devicemotion({accelerationIncludingGravity: {x: 3, y: 9.81}, acceleration: {x: 3, y: 0}}); }
   timer(); assert.equal(Socket.last.messages.at(-1).steer, 0, 'linear acceleration is removed');

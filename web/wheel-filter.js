@@ -1,6 +1,4 @@
 "use strict";
-// Angle-domain filter: reject single-sample spikes, suppress small hand tremors,
-// and increase bandwidth during deliberate turns. All timing is in seconds.
 globalThis.WheelFilter = class WheelFilter {
     constructor() {
         this.reset();

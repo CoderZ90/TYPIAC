@@ -1,4 +1,3 @@
-"""Dependency-free protocol integration test. Never injects keyboard input."""
 import base64
 import json
 import os
@@ -18,7 +17,7 @@ lines = []
 process = subprocess.Popen([str(ROOT / 'target/release/phone-wheel.exe'), '--dry-run'], cwd=ROOT,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 threading.Thread(target=lambda: [lines.append(line) for line in process.stdout], daemon=True).start()
-context = ssl._create_unverified_context()  # Only the local test receiver's generated certificate.
+context = ssl._create_unverified_context()
 
 def connect(token):
     sock = context.wrap_socket(socket.create_connection(('127.0.0.1', 8443), timeout=3), server_hostname='localhost')
@@ -76,7 +75,6 @@ try:
     assert b'ok' in first.recv(1024)
     wait_for(lambda: 'LEFT down' in ''.join(lines) and 'GAS down' in ''.join(lines))
     wait_for(lambda: 'LEFT up' in ''.join(lines) and 'GAS up' in ''.join(lines))
-    # Keep the same socket after a Wi-Fi-sized gap, but reject stale armed input.
     before_resume = len(lines)
     send(first, dict(steer=-1, gas=True, brake=False, armed=True))
     assert b'paused' in first.recv(1024)
@@ -110,7 +108,6 @@ finally:
     process.terminate()
     process.wait(timeout=5)
 
-# Exercise driving-mode connection and heartbeats without arming or injecting keys.
 lines.clear()
 process = subprocess.Popen([str(ROOT / 'target/release/phone-wheel.exe')], cwd=ROOT,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

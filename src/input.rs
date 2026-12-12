@@ -13,7 +13,6 @@ impl Keyboard {
         }
     }
     pub fn apply(&mut self, desired: [bool; 4]) -> std::io::Result<()> {
-        // Release the previous direction before pressing its opposite.
         for releasing in [true, false] {
             for (i, &down) in desired.iter().enumerate() {
                 if down != self.held[i] && releasing != down {
